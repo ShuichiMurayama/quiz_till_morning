@@ -266,15 +266,16 @@ label.lb{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.06em}
 .modal{width:100%;max-width:420px;max-height:88dvh;display:flex;flex-direction:column;gap:12px;background:linear-gradient(180deg,#1f276c,#141a4d);border:1px solid var(--line);border-radius:22px;padding:18px}
 .modal h3{margin:0;font-family:var(--f-title);font-weight:400;font-size:20px;text-align:center}
 .modal .scroll{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:6px}
-.qr{background:#fff;border-radius:16px;padding:12px;width:min(62vw,240px);aspect-ratio:1;margin:0 auto;display:flex;align-items:center;justify-content:center}
+.qr{background:#fff;border-radius:16px;padding:10px;width:min(52vw,220px,26dvh);flex:none;aspect-ratio:1;margin:0 auto;display:flex;align-items:center;justify-content:center}
 .qr svg{width:100%;height:100%}
 .url{font-size:11px;color:var(--muted);text-align:center;word-break:break-all}
-.bigcode{font-family:var(--f-title);font-size:36px;letter-spacing:.25em;text-align:center;color:var(--gold)}
+.bigcode{font-family:var(--f-title);font-size:30px;line-height:1;letter-spacing:.25em;text-align:center;color:var(--gold)}
 .plist{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--glass);font-size:14px}
 .plist .st{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .plist .st.off{background:#666}
 .plist span.n{flex:1}
-.plist button{font-size:11px;color:#ff8a9a;padding:4px 8px}
+.plist button{font-size:11px;color:#ff8a9a;padding:4px 8px;flex:none}
+.plist button.co{color:var(--gold);border:1px solid rgba(255,201,60,.5);border-radius:8px}
 .flash{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;pointer-events:none;background:rgba(3,5,20,.55);opacity:0;transition:opacity .2s}
 .flash.show{opacity:1}
 .flash .who{font-weight:900;font-size:16px;background:var(--gold);color:#2a1a00;border-radius:99px;padding:4px 14px}
@@ -476,10 +477,12 @@ function D() {
   const submitted = (d.submitted || {})[r] || {};
   const revealed = (d.revealed || {})[r] || {};
   const req = (d.revealReq || {})[r] || {};
-  const isHost = !!meta.hostUid && meta.hostUid === S.uid;
-  const eligible = u => !(u === meta.hostUid && !st.hostPlays);
+  const cohosts = d.cohosts || {};
+  const isHostUid = u => !!u && (u === meta.hostUid || cohosts[u] === true);
+  const isHost = isHostUid(S.uid), isOwner = !!meta.hostUid && meta.hostUid === S.uid;
+  const eligible = u => !(isHostUid(u) && st.hostPlays === false);
   const online = Object.keys(players).filter(u => players[u] && players[u].online !== false);
-  return { d, st, meta, players, scores, r, submitted, revealed, req, isHost, eligible, online };
+  return { d, st, meta, players, scores, r, submitted, revealed, req, isHost, isOwner, isHostUid, eligible, online };
 }
 const nm = (x, u) => (x.players[u] && x.players[u].name) || "？？？";
 
@@ -858,7 +861,7 @@ function update(k) {
     $("#p-de").textContent = S.ui.letter ? "で始まる、" : "（頭文字なし）";
     const di = $("#dur-in"); if (document.activeElement !== di) di.value = x.st.duration || 60;
     $("#t-allowSelf").classList.toggle("on", x.st.allowSelf !== false);
-    $("#t-hostPlays").classList.toggle("on", !!x.st.hostPlays);
+    $("#t-hostPlays").classList.toggle("on", x.st.hostPlays !== false);
     $("#b-final").disabled = !x.r;
   }
   if (b === "lobby-guest") {
@@ -1100,7 +1103,7 @@ const ACT = {
       for (let i = 0; i < 12; i++) { code = genCode(); if (!(await Promise.race([S.db.get(`rooms/${code}/meta`), timeout()]))) break; }
       const now = S.db.now();
       await S.db.set(`rooms/${code}/meta`, { hostUid: S.uid, createdAt: now });
-      await S.db.set(`rooms/${code}/state`, { phase: "lobby", round: 0, duration: 60, allowSelf: true, hostPlays: false });
+      await S.db.set(`rooms/${code}/state`, { phase: "lobby", round: 0, duration: 60, allowSelf: true, hostPlays: true });
       await S.db.set(`rooms/${code}/players/${S.uid}`, { name, joinedAt: now, online: true });
       enterRoom(code);
     } catch (e) { console.error(e); toast("部屋を作れませんでした。電波の入る場所で試してください"); }
@@ -1120,7 +1123,7 @@ const ACT = {
   mode(el) { S.ui.odaiMode = el.dataset.m; render(); if (S.ui.odaiMode === "custom") setTimeout(() => $("#p-custom").focus(), 50); },
   reroll() { S.ui.pick = randomOdai(S.ui.pick); render(); const t = $("#p-random"); t.classList.remove("fade-in"); void t.offsetWidth; t.classList.add("fade-in"); },
   dur() { const v = readDuration(); if (v) S.db.update(`rooms/${S.room}/state`, { duration: v }); },
-  tgl(el) { const x = D(); const k = el.dataset.k; const cur = k === "allowSelf" ? x.st.allowSelf !== false : !!x.st.hostPlays; S.db.update(`rooms/${S.room}/state`, { [k]: !cur }); },
+  tgl(el) { const x = D(); const k = el.dataset.k; const cur = x.st[k] !== false; S.db.update(`rooms/${S.room}/state`, { [k]: !cur }); },
   async start() {
     const x = D();
     let theme, id = null;
@@ -1187,13 +1190,20 @@ const ACT = {
   rank() { openRank(); },
   sound() { S.sound = !S.sound; localStorage.setItem("asamade-sound", S.sound ? "1" : "0"); const b = $("#h-snd"); if (b) b.textContent = S.sound ? "🔊" : "🔇"; if (S.sound) SFX.pop(); },
   "close-modal"() { closeModal(); },
-  kick(el) { const x = D(); if (!confirm(`${nm(x, el.dataset.u)}さんを退出させますか？`)) return; S.db.set(`rooms/${S.room}/players/${el.dataset.u}`, null); closeModal(); },
+  cohost(el) {
+    const x = D(); const u = el.dataset.u; const on = !x.isHostUid(u);
+    S.db.set(`rooms/${S.room}/cohosts/${u}`, on ? true : null);
+    toast(on ? `${nm(x, u)}さんを主催者にしました` : `${nm(x, u)}さんを主催者から外しました`);
+    setTimeout(openInvite, 250);
+  },
+  kick(el) { const x = D(); if (!confirm(`${nm(x, el.dataset.u)}さんを退出させますか？`)) return; S.db.set(`rooms/${S.room}/players/${el.dataset.u}`, null); if (x.isOwner && x.isHostUid(el.dataset.u)) S.db.set(`rooms/${S.room}/cohosts/${el.dataset.u}`, null); closeModal(); },
   "leave-room"() { if (confirm("この部屋から退出しますか？")) leaveRoom(); },
   "copy-url"() { navigator.clipboard && navigator.clipboard.writeText(joinURL()).then(() => toast("URLをコピーしました")); },
   "open-tab"() { window.open(joinURL(), "_blank"); },
 };
 async function decide(root) {
   const x = D();
+  if (x.st.phase !== "judge") return; // another host already decided
   const g = root ? groupsOf(x.revealed).find(g => g.root === root) : null;
   const now = S.db.now();
   const result = g ? { root: g.root, text: g.text, members: g.members, at: now } : { root: null, text: null, members: [], at: now };
@@ -1236,7 +1246,8 @@ async function openInvite() {
     <div class="bigcode">${esc(S.room)}</div>
     <div class="url">${esc(url)}</div>
     <div class="row"><button class="btn small" data-act="copy-url">🔗 URLをコピー</button>${S.db.mode === "demo" ? `<button class="btn small" data-act="open-tab">＋ 新しいタブで参加</button>` : ""}</div>
-    <div class="scroll" style="max-height:24dvh">${list.map(u => `<div class="plist"><span class="st ${x.players[u].online === false ? "off" : ""}"></span><span class="n">${esc(nm(x, u))}${u === x.meta.hostUid ? '<span class="tag">主催者</span>' : ""}${u === S.uid ? "（あなた）" : ""}</span>${x.isHost && u !== S.uid ? `<button data-act="kick" data-u="${esc(u)}">退出させる</button>` : ""}</div>`).join("")}</div>
+    <div class="scroll" style="flex:1;min-height:110px">${list.map(u => `<div class="plist"><span class="st ${x.players[u].online === false ? "off" : ""}"></span><span class="n">${esc(nm(x, u))}${x.isHostUid(u) ? '<span class="tag">主催者</span>' : ""}${u === S.uid ? "（あなた）" : ""}</span>${x.isOwner && u !== S.uid ? `<button class="co" data-act="cohost" data-u="${esc(u)}">${x.isHostUid(u) ? "主催者を外す" : "主催者にする"}</button>` : ""}${x.isHost && u !== S.uid && u !== x.meta.hostUid ? `<button data-act="kick" data-u="${esc(u)}">退出</button>` : ""}</div>`).join("")}</div>
+    ${x.isOwner ? `<div class="note">「主催者にする」と、その人もお題の出題・指名・正解決めができます</div>` : ""}
     <div class="row"><button class="btn small ghost" data-act="leave-room">部屋を出る</button><button class="btn small" data-act="close-modal">閉じる</button></div>`);
   const svg = await qrSVG(url); const q = $("#qr"); if (q) q.innerHTML = svg;
 }

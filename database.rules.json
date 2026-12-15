@@ -6,34 +6,46 @@
         "meta": {
           ".write": "auth != null && (!data.exists() ? newData.child('hostUid').val() === auth.uid : data.child('hostUid').val() === auth.uid)"
         },
+        "cohosts": {
+          ".write": "auth != null && root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid",
+          "$uid": {
+            ".validate": "newData.val() === true"
+          }
+        },
         "state": {
-          ".write": "auth != null && root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid"
+          ".write": "auth != null && (root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $room + '/cohosts/' + auth.uid).val() === true)"
         },
         "scores": {
-          ".write": "auth != null && root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid"
+          ".write": "auth != null && (root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $room + '/cohosts/' + auth.uid).val() === true)"
         },
         "history": {
-          ".write": "auth != null && root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid"
+          ".write": "auth != null && (root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $room + '/cohosts/' + auth.uid).val() === true)"
         },
         "revealReq": {
-          ".write": "auth != null && root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid"
+          ".write": "auth != null && (root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $room + '/cohosts/' + auth.uid).val() === true)"
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && (auth.uid === $uid || root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid)",
-            "name": { ".validate": "newData.isString() && newData.val().length <= 10" }
+            ".write": "auth != null && (auth.uid === $uid || (root.child('rooms/' + $room + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $room + '/cohosts/' + auth.uid).val() === true))",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 10"
+            }
           }
         },
         "submitted": {
           "$round": {
-            "$uid": { ".write": "auth != null && auth.uid === $uid" }
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid"
+            }
           }
         },
         "revealed": {
           "$round": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              "text": { ".validate": "newData.isString() && newData.val().length <= 30" }
+              "text": {
+                ".validate": "newData.isString() && newData.val().length <= 30"
+              }
             }
           }
         }
