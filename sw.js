@@ -2,7 +2,7 @@
    一度ページを開いたら、ページ本体・お題・ライブラリ・フォントを端末に保存し、
    電波が弱い/ない場所でも即座に起動できるようにします。
    （リアルタイム通信そのものはキャッシュしません） */
-const CACHE = "asamade-v4";
+const CACHE = "asamade-v5";
 const FB = "10.12.2"; // index.html の FirebaseDB() と揃える
 const PRECACHE_LOCAL = ["./", "index.html", "questions.json"];
 const PRECACHE_REMOTE = [
