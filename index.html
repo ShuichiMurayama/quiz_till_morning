@@ -289,6 +289,7 @@ label.lb{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.06em}
 .net.ok{background:var(--ok);color:#022b1a}
 .net i{width:8px;height:8px;border-radius:50%;background:currentColor;animation:blink 1s infinite}
 .pend{font-size:12px;font-weight:700;color:#ffb35c;text-align:center}
+.ver{text-align:center;font-size:11px;color:var(--muted);opacity:.7;flex:none}
 .center-msg{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;color:var(--muted)}
 @media (max-height:640px){
   .odai .t{font-size:18px}.btn.big{min-height:50px;font-size:17px}.timer .sec{font-size:24px}
@@ -317,6 +318,7 @@ const clone = v => v == null ? v : JSON.parse(JSON.stringify(v));
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const genCode = () => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
 const MAX_ANS = 30, MAX_NAME = 10;
+const APP_VERSION = "2026.12.15";
 const DEFAULT_LETTERS = "あいうえおかきくけこさしすせそたちつてとなにねのはひふへほまみむめもやゆよらりれろわ";
 const GOJUON = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもや　ゆ　よらりるれろわ　　　を";
 
@@ -541,9 +543,18 @@ function netBanner(kind) {
    Boot
    ===================================================================== */
 async function boot() {
-  const useFirebase = FIREBASE_CONFIG.apiKey && !new URLSearchParams(location.search).has("demo");
+  const useFirebase = !!FIREBASE_CONFIG.apiKey;
   S.screen = null;
-  if (location.protocol.startsWith("http") && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { });
+  if (location.protocol.startsWith("http") && "serviceWorker" in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js").catch(() => { });
+    // a newer version took over: reload right away unless a game is in progress
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || S.reloading) return;
+      const idle = !S.screen || ["home", "join", "missing", "loading", "lobby-guest", "lobby-host"].includes(base(S.screen));
+      if (idle) { S.reloading = true; location.reload(); } else toast("新しい版があります。区切りのいいところで再読み込みしてください");
+    });
+  }
   $("#app").innerHTML = `<div class="center-msg"><div class="thinking"><i></i><i></i><i></i></div><span id="boot-msg">接続中…</span></div>`;
   const slow = setTimeout(() => { const m = $("#boot-msg"); if (m) m.innerHTML = "電波が弱いようです…<br>このまま待つか、電波の入る場所へ移動してください"; }, 8000);
   try {
@@ -578,7 +589,7 @@ function leaveRoom() {
   const u = new URL(location.href); u.searchParams.delete("r"); history.replaceState(null, "", u);
   closeModal(); render();
 }
-function joinURL() { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("r", S.room); if (S.db.mode === "demo") u.searchParams.set("demo", "1"); return u.toString(); }
+function joinURL() { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("r", S.room); return u.toString(); }
 
 function onData() {
   const x = D();
@@ -729,7 +740,7 @@ function mount(k) {
         <button class="btn gold big" data-act="create">部屋をつくる（主催者）</button>
         <div class="or">または参加</div>
         <div class="row"><input class="tx code-in" id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button class="btn" data-act="join-code" style="flex:.6">参加する</button></div>
-      </div>${demoNote}</div>`;
+      </div>${demoNote}<div class="ver">ver. ${APP_VERSION}${S.db.mode === "firebase" ? " ・ オンライン版" : " ・ デモ"}</div></div>`;
     return;
   }
   if (b === "missing") {
