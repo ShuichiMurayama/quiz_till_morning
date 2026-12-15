@@ -115,7 +115,11 @@ label.lb{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.06em}
   box-shadow:0 4px 0 #8e0f22,0 6px 16px rgba(232,38,63,.4);border:2px solid #fff}
 .letter.none{background:rgba(255,255,255,.12);font-size:13px;font-family:var(--f-ui);font-weight:900;border-color:var(--line);box-shadow:none}
 .letter.sm{width:30px;height:30px;font-size:17px;border-width:1.5px;box-shadow:0 2px 0 #8e0f22}
-.lt-row{display:flex;align-items:center;gap:10px}
+.letter.wide{width:auto;min-width:58px;padding:0 14px;border-radius:999px;font-size:28px;gap:1px}
+.letter.wide.sm{min-width:30px;padding:0 8px;font-size:15px}
+.letter i{font-style:normal;font-size:.55em;opacity:.75;margin:0 1px}
+.kgrid-note{font-size:12px;color:var(--muted);text-align:center;margin-top:-4px}
+.lt-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;row-gap:8px}
 .lt-btns{margin-left:auto;display:flex;flex-direction:column;gap:6px}
 .lt-row .de{white-space:nowrap}
 @media (max-width:359px){.lt-row{gap:6px}.lt-row .letter:not(.sm){width:46px;height:46px;font-size:27px}.lt-row .de{font-size:14px}.lt-btns .btn{font-size:12px;padding:0 8px}}
@@ -809,8 +813,8 @@ function mount(k) {
       ${odaiHTML(x.st)}
       ${part ? `
       <div class="ans" id="a-input">
-        <textarea class="tx" id="ans" maxlength="${MAX_ANS}" placeholder="${x.st.letter ? `「${esc(x.st.letter)}」で始まる答え` : "答えをどうぞ"}" enterkeyhint="done"></textarea>
-        <div class="warn" id="a-warn" hidden>⚠「${esc(x.st.letter || "")}」で始まっていないかも？</div>
+        <textarea class="tx" id="ans" maxlength="${MAX_ANS}" placeholder="${x.st.letter ? `「${esc(letterVariants(x.st.letter).join("・"))}」で始まる答え` : "答えをどうぞ"}" enterkeyhint="done"></textarea>
+        <div class="warn" id="a-warn" hidden>⚠「${esc(letterVariants(x.st.letter).join("・"))}」で始まっていないかも？</div>
         <div class="hint">🔒 公開されるまで他の人には見えません</div>
         <button class="btn gold big" data-act="submit">回答する</button>
       </div>
@@ -861,7 +865,7 @@ function update(k) {
     $("#p-random").hidden = S.ui.odaiMode !== "random"; $("#p-custom").hidden = S.ui.odaiMode !== "custom";
     const p = S.ui.pick;
     $("#p-cat").textContent = p ? p.cat || "お題" : "お題"; $("#p-text").textContent = p ? p.text : "お題データがありません";
-    const pl = $("#p-letter"); pl.textContent = S.ui.letter || "なし"; pl.classList.toggle("none", !S.ui.letter);
+    const pl = $("#p-letter"); pl.innerHTML = S.ui.letter ? letterHTML(S.ui.letter) : "なし"; pl.classList.toggle("none", !S.ui.letter); pl.classList.toggle("wide", letterVariants(S.ui.letter).length > 1);
     $("#p-de").textContent = S.ui.letter ? "で始まる、" : "（頭文字なし）";
     const di = $("#dur-in"); if (document.activeElement !== di) di.value = x.st.duration || 60;
     $("#t-allowSelf").classList.toggle("on", x.st.allowSelf !== false);
@@ -1051,11 +1055,23 @@ function randomLetter(exclude) {
   const pool = LETTERS.filter(l => l !== exclude);
   return pool[Math.floor(Math.random() * pool.length)] || "あ";
 }
+// "は" -> ["は","ば","ぱ"]: the letter plus its voiced / semi-voiced forms (か・さ・た・は行 only)
+function letterVariants(l) {
+  if (!l) return [];
+  const out = [l];
+  if (!/[かきくけこさしすせそたちつてとはひふへほ]/.test(l)) return out;
+  for (const mark of ["\u3099", "\u309A"]) {
+    const v = (l + mark).normalize("NFC");
+    if (v.length === 1) out.push(v);
+  }
+  return out;
+}
+function letterHTML(l) { return letterVariants(l).map(esc).join("<i>・</i>"); }
 function odaiHTML(st, mini) {
   const theme = st.theme || st.odai || "", l = st.letter;
-  if (mini) return `<div class="odai mini">${l ? `<span class="letter sm">${esc(l)}</span><span class="de">で始まる、</span>` : ""}<div class="t">${esc(theme)}</div></div>`;
+  if (mini) return `<div class="odai mini">${l ? `<span class="letter sm${letterVariants(l).length > 1 ? " wide" : ""}">${letterHTML(l)}</span><span class="de">で始まる、</span>` : ""}<div class="t">${esc(theme)}</div></div>`;
   return `<div class="odai"><div class="q">第${st.round || ""}問</div>
-    ${l ? `<div class="lt-row" style="margin-top:6px"><span class="letter">${esc(l)}</span><span class="de">で始まる、</span></div>` : ""}
+    ${l ? `<div class="lt-row" style="margin-top:6px"><span class="letter${letterVariants(l).length > 1 ? " wide" : ""}">${letterHTML(l)}</span><span class="de">で始まる、</span></div>` : ""}
     <div class="t">${esc(theme)}</div></div>`;
 }
 function kanaBase(ch) {
@@ -1134,7 +1150,7 @@ const ACT = {
     if (S.ui.odaiMode === "custom") { theme = ($("#p-custom").value || "").trim(); S.ui.custom = theme; if (!theme) { toast("お題を書いてください"); return; } }
     else { if (!S.ui.pick) { toast("お題がありません"); return; } theme = S.ui.pick.text; id = S.ui.pick.id; }
     const letter = S.ui.letter || "";
-    const odai = letter ? `「${letter}」で始まる、${theme}` : theme;
+    const odai = letter ? `「${letterVariants(letter).join("・")}」で始まる、${theme}` : theme;
     const used = (x.st.used || []).slice(); if (id != null) used.push(id);
     const dur = readDuration(); if (!dur) return;
     const now = S.db.now();
@@ -1144,7 +1160,7 @@ const ACT = {
   "reroll-letter"() { S.ui.letter = randomLetter(S.ui.letter); render(); const l = $("#p-letter"); l.classList.remove("new"); void l.offsetWidth; l.style.animation = "none"; void l.offsetWidth; l.style.animation = "pop .4s cubic-bezier(.2,1.6,.4,1)"; },
   "letter-pick"() {
     const cells = [...GOJUON].map(c => c === "　" ? `<button class="blank" tabindex="-1"></button>` : `<button data-act="letter-set" data-l="${c}" class="${c === S.ui.letter ? "on" : ""}">${c}</button>`).join("");
-    openModal(`<h3>頭文字を選ぶ</h3><div class="kgrid">${cells}</div>
+    openModal(`<h3>頭文字を選ぶ</h3><div class="kgrid-note">濁音・半濁音もOK（例：は → は・ば・ぱ）</div><div class="kgrid">${cells}</div>
       <div class="row"><button class="btn small" data-act="letter-set" data-l="">頭文字なし</button><button class="btn small" data-act="letter-set" data-l="*">🎲 ランダム</button></div>`);
   },
   "letter-set"(el) { const l = el.dataset.l; S.ui.letter = l === "*" ? randomLetter(S.ui.letter) : l; closeModal(); render(); },
